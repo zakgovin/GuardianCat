@@ -64,7 +64,10 @@ button:focus-visible { outline: 3px solid var(--moon); outline-offset: 2px; }
 .dust { color: var(--moon); font-weight: 800; font-variant-numeric: tabular-nums; }
 .section-t { font-family: var(--font-display); font-size: 24px; color: var(--ink); margin: 16px 0 0; }
 .stat { display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; margin: 10px 0; max-width: 360px; font-variant-numeric: tabular-nums; }
-.foot { color: var(--dim); font-size: 12px; text-align: center; max-width: 900px; }
+.foot { color: var(--dim); font-size: 12px; text-align: center; max-width: 900px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; }
+.lang { display: inline-flex; gap: 4px; }
+.lang button { padding: 5px 10px; font-size: 12px; }
+.lang button.on { background: var(--moon); color: #2a1f08; }
 [hidden] { display: none !important; }
 @media (max-width: 600px) { .card { padding: 14px; } .card h1 { font-size: 32px; } .card h2 { font-size: 24px; } .card p { font-size: 13px; } }
 </style>
@@ -74,7 +77,7 @@ button:focus-visible { outline: 3px solid var(--moon); outline-offset: 2px; }
   <canvas id="game" width="1000" height="660" aria-label="Игровое поле: спальня из пяти линий"></canvas>
   <div id="overlay" class="overlay"><div class="card" id="card"></div></div>
 </div>
-<div class="foot">Прототип. Клик по полю — удар лапой · W/S или клик слева — сменить линию · Q — рык · E — чутьё · P — пауза</div>
+<div class="foot"><span id="foot-text"></span><span class="lang" role="group" aria-label="Language"><button id="lang-ru" type="button">RU</button><button id="lang-en" type="button">EN</button></span></div>
 <script>
 'use strict';
 // ============================================================
@@ -92,6 +95,137 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FONT_D = '"Neucha", "Comic Sans MS", cursive';
 const FONT_B = '"Nunito", "Segoe UI", sans-serif';
 
+
+// ---------- Языки ----------
+const LANG_KEY = 'guardiancat.lang';
+let LANG = (() => {
+  try { const l = localStorage.getItem(LANG_KEY); if (l === 'ru' || l === 'en') return l; } catch (e) {}
+  return (navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'en';
+})();
+const STR = {
+  ru: {
+    title: 'Кот-хранитель',
+    foot: 'Прототип. Клик по полю — удар лапой · W/S или клик слева — сменить линию · Q — рык · E — чутьё · P — пауза',
+    cat_murka: 'Мурка', cat_siam: 'Сиамка', cat_maine: 'Мейн-кун', cat_tiger: 'Тигр',
+    catd_murka: 'Домашняя кошка. Всё понемногу.',
+    catd_siam: 'Тихая и зоркая: чутьё ×1.6, топот −30%, частый взгляд. Лапка поменьше.',
+    catd_maine: 'Огромная лапа ×1.5 и урон ×1.8, но топает на 30% громче и неспешно ходит.',
+    catd_tiger: 'Просто лежит поперёк всех линий. Кошмары разбиваются о него сами, Скрипуны при нём боятся пикнуть. Иногда храпит.',
+    up_pawSize: 'Размер лапы', upd_pawSize: '+15% к радиусу удара',
+    up_pawDmg: 'Сила лапы', upd_pawDmg: '+25% к урону лапой',
+    up_gazeDmg: 'Острый взгляд', upd_gazeDmg: '+25% к урону дальней атаки',
+    up_gazeRate: 'Частый взгляд', upd_gazeRate: 'Дальняя атака на 12% чаще',
+    up_sense: 'Чутьё', upd_sense: '+45 к радиусу, в котором видны невидимки',
+    up_soft: 'Мягкие подушечки', upd_soft: 'Топот на 12% тише',
+    up_purr: 'Мурчание', upd_purr: 'Хозяйка успокаивается на 25% быстрее',
+    up_growl: 'Грозный рык', upd_growl: 'Перезарядка рыка −15%, шум −10%',
+    hint_spider: 'Паучок: хрупкий, но очень быстрый.',
+    hint_creaker: 'Скрипун сам шумит, пока жив, и не даёт хозяйке успокоиться. Убей его первым!',
+    hint_ghost: 'Призраки невидимы. Их видно в круге чутья вокруг кота или по E. Лапа бьёт и вслепую.',
+    hint_bugbear: 'Бабайка: толстокожий. Рык его не сметает, только ранит.',
+    h1_1: 'Кошмары ползут к кровати справа. Кот сам бьёт взглядом по своей линии.',
+    h1_2: 'W / S (или клик по коту слева) — сменить линию.',
+    h1_3: 'Клик по полю — удар лапой. Это громко: следи за шкалой сна!',
+    h1_4: 'На ковре топот почти не слышен. Наведи лапу — увидишь, сколько будет шума.',
+    h1_5: 'Q — Рык: сметает все линии, кроме твоей. Очень громко, береги на крайний случай.',
+    h2_1: 'Лоток с песком глушит топот лучше всего. Скрипучие доски — наоборот, вдвое громче.',
+    h_wave: 'Кошмар сгущается! Большая волна.',
+    h_bed: 'Кошмар добрался до кровати! Хозяйка ворочается…',
+    noise_plus: v => '+' + v + ' шума', snore: 'Хррр…',
+    tile_creak: 'скрип ×1.8', tile_carpet: 'ковёр ×0.4', tile_sand: 'песок ×0.2',
+    hud_wake: 'ХОЗЯЙКА ПРОСЫПАЕТСЯ', hud_calm: 'засыпает глубже…', hud_shh: 'тише!',
+    hud_night: n => 'Ночь ' + n, hud_dawn: 'до рассвета', hud_dust: c => 'сонная пыль · ' + c,
+    bar_tiger: 'Тигр лежит. Тигру всё равно. Кошмары разбиваются о него сами.',
+    bar_sec: n => n + ' с',
+    bar_growl: 'Рык', bar_growl_sub: 'чистит другие линии',
+    bar_sense: 'Чутьё', bar_sense_sub: 'видеть невидимок',
+    bar_paw: 'Лапа: клик по полю',
+    bar_paw_stats: (d, r, n) => 'урон ' + d + ' · радиус ' + r + ' · шум ' + n,
+    bar_pause: 'Пауза',
+    leg_1: 'Шум топота:', leg_2: 'паркет ×1 · ковёр ×0.4', leg_3: 'песок ×0.2 · скрип ×1.8',
+    paw_noise: n => 'шум ' + n,
+    t_intro1: 'Хозяйка спит. Из темноты к кровати ползут кошмары. Ты — кот, и только ты стоишь между ними и её сном.',
+    t_intro2: 'Но защищать надо <b>тихо</b>: каждый удар лапой, каждый рык шумит. Если хозяйка проснётся — ночь проиграна. Продержись до рассвета.',
+    k_click: 'Клик по полю', k_click_d: 'Удар лапой по области. Громко! На ковре и песке тише, на скрипучей доске — громче.',
+    k_move_d: 'Сменить линию. Кот сам бьёт взглядом по своей линии — это бесшумно.',
+    k_growl: 'Q — Рык', k_growl_d: 'Сметает кошмары со всех линий, кроме твоей. Очень громко.',
+    k_sense: 'E — Чутьё', k_sense_d: 'На 4 секунды показывает невидимых кошмаров.',
+    k_pause_d: 'Пауза.',
+    b_continue: n => 'Продолжить · ночь ' + n, b_shop: 'Магазин', b_new: 'Новая игра', b_start1: 'Начать ночь 1',
+    r_win: n => 'Рассвет! Ночь ' + n + ' пережита', r_lose: 'Хозяйка проснулась…',
+    r_win_d: 'Хозяйка сладко потягивается и ничего не помнит. Кошмары растаяли в утреннем свете.',
+    r_lose_d: 'Она садится в кровати и включает свет. Кошмары разбежались, но ночь испорчена. Половина пыли сохранена.',
+    r_kills: 'Кошмаров побеждено', r_bed: 'Добрались до кровати', r_peak: 'Пик пробуждения', r_dust: 'Пыль с кошмаров',
+    r_dawn: 'Рассвет', r_quiet: 'Тихая ночь', r_total: 'Всего пыли',
+    b_to_shop: 'В магазин', b_next: n => 'Сразу ночь ' + n, b_retry: 'Ещё раз',
+    s_title: 'Кошачья лавка', s_dust: d => 'Сонная пыль: <span class="dust">✦ ' + d + '</span>. Улучшения действуют на любого кота.',
+    s_cats: 'Коты', s_ups: 'Улучшения', s_selected: 'Выбран', s_select: 'Выбрать', s_buy: p => 'Купить · ✦ ' + p,
+    s_max: 'Максимум', s_upgrade: c => 'Улучшить · ✦ ' + c, s_go: n => 'Начать ночь ' + n, s_cheat: '+500 ✦ (чит прототипа)', s_menu: 'Меню',
+    p_title: 'Пауза', p_d: 'Хозяйка спит. Кошмары замерли.', p_res: 'Продолжить', p_quit: 'Сдаться и выйти в меню',
+  },
+  en: {
+    title: 'Guardian Cat',
+    foot: 'Prototype. Click the floor to swat · W/S or click on the left to switch lanes · Q growl · E sense · P pause',
+    cat_murka: 'Murka', cat_siam: 'Siamese', cat_maine: 'Maine Coon', cat_tiger: 'Tiger',
+    catd_murka: 'A house cat. A bit of everything.',
+    catd_siam: 'Quiet and sharp-eyed: sense ×1.6, swats 30% quieter, faster glare. Smaller paw.',
+    catd_maine: 'Huge paw: radius ×1.5, damage ×1.8. But swats 30% louder and moves slowly.',
+    catd_tiger: 'Just lies across all the lanes. Nightmares smash into him on their own, and Creakers don’t dare make a sound. Snores now and then.',
+    up_pawSize: 'Paw Size', upd_pawSize: '+15% swat radius',
+    up_pawDmg: 'Paw Power', upd_pawDmg: '+25% swat damage',
+    up_gazeDmg: 'Sharp Glare', upd_gazeDmg: '+25% ranged damage',
+    up_gazeRate: 'Quick Glare', upd_gazeRate: 'Ranged attack 12% more often',
+    up_sense: 'Sense', upd_sense: '+45 to the radius where invisible nightmares show up',
+    up_soft: 'Soft Paws', upd_soft: 'Swats 12% quieter',
+    up_purr: 'Purring', upd_purr: 'The owner settles down 25% faster',
+    up_growl: 'Mighty Growl', upd_growl: 'Growl cooldown −15%, noise −10%',
+    hint_spider: 'Spiderling: fragile, but very fast.',
+    hint_creaker: 'A Creaker makes noise as long as it lives and keeps the owner from settling. Kill it first!',
+    hint_ghost: 'Ghosts are invisible. You see them inside the cat’s sense circle or with E. The paw hits them blind.',
+    hint_bugbear: 'Bogeyman: thick-skinned. A growl only hurts him, it won’t sweep him away.',
+    h1_1: 'Nightmares crawl toward the bed from the right. The cat glares at whatever is in his lane.',
+    h1_2: 'W / S (or click the cat area on the left) to switch lanes.',
+    h1_3: 'Click the floor to swat with the paw. It’s loud: watch the sleep meter!',
+    h1_4: 'Swats on the rug are barely heard. Hover the paw to see how much noise it will make.',
+    h1_5: 'Q, Growl: sweeps every lane except yours. Very loud, save it for emergencies.',
+    h2_1: 'The litter box sand muffles swats best. Creaky boards do the opposite: twice as loud.',
+    h_wave: 'The nightmare thickens! A big wave is coming.',
+    h_bed: 'A nightmare reached the bed! The owner is tossing and turning…',
+    noise_plus: v => '+' + v + ' noise', snore: 'Zzzrrr…',
+    tile_creak: 'creak ×1.8', tile_carpet: 'rug ×0.4', tile_sand: 'sand ×0.2',
+    hud_wake: 'OWNER WAKING UP', hud_calm: 'sleeping deeper…', hud_shh: 'shh!',
+    hud_night: n => 'Night ' + n, hud_dawn: 'until dawn', hud_dust: c => 'dream dust · ' + c,
+    bar_tiger: 'The tiger is lying down. The tiger does not care. Nightmares smash into him on their own.',
+    bar_sec: n => n + ' s',
+    bar_growl: 'Growl', bar_growl_sub: 'clears other lanes',
+    bar_sense: 'Sense', bar_sense_sub: 'see the unseen',
+    bar_paw: 'Paw: click the floor',
+    bar_paw_stats: (d, r, n) => 'dmg ' + d + ' · radius ' + r + ' · noise ' + n,
+    bar_pause: 'Pause',
+    leg_1: 'Swat noise:', leg_2: 'parquet ×1 · rug ×0.4', leg_3: 'sand ×0.2 · creak ×1.8',
+    paw_noise: n => 'noise ' + n,
+    t_intro1: 'The owner is asleep. Nightmares are crawling out of the dark toward her bed. You are the cat, and only you stand between them and her sleep.',
+    t_intro2: 'But you have to guard her <b>quietly</b>: every swat and every growl makes noise. If she wakes up, the night is lost. Hold out until dawn.',
+    k_click: 'Click the floor', k_click_d: 'Swat an area with the paw. Loud! Quieter on the rug and sand, louder on a creaky board.',
+    k_move_d: 'Switch lanes. The cat glares at nightmares in his lane on his own, silently.',
+    k_growl: 'Q, Growl', k_growl_d: 'Sweeps nightmares off every lane except yours. Very loud.',
+    k_sense: 'E, Sense', k_sense_d: 'Reveals invisible nightmares for 4 seconds.',
+    k_pause_d: 'Pause.',
+    b_continue: n => 'Continue · night ' + n, b_shop: 'Shop', b_new: 'New game', b_start1: 'Start night 1',
+    r_win: n => 'Dawn! Night ' + n + ' survived', r_lose: 'The owner woke up…',
+    r_win_d: 'The owner stretches sweetly and remembers nothing. The nightmares melted in the morning light.',
+    r_lose_d: 'She sits up and turns on the light. The nightmares fled, but the night is ruined. Half of the dust is kept.',
+    r_kills: 'Nightmares defeated', r_bed: 'Reached the bed', r_peak: 'Peak wakefulness', r_dust: 'Dust from nightmares',
+    r_dawn: 'Dawn', r_quiet: 'Quiet night', r_total: 'Total dust',
+    b_to_shop: 'To the shop', b_next: n => 'Go to night ' + n, b_retry: 'Try again',
+    s_title: 'Cat Shop', s_dust: d => 'Dream dust: <span class="dust">✦ ' + d + '</span>. Upgrades apply to every cat.',
+    s_cats: 'Cats', s_ups: 'Upgrades', s_selected: 'Selected', s_select: 'Select', s_buy: p => 'Buy · ✦ ' + p,
+    s_max: 'Maxed', s_upgrade: c => 'Upgrade · ✦ ' + c, s_go: n => 'Start night ' + n, s_cheat: '+500 ✦ (prototype cheat)', s_menu: 'Menu',
+    p_title: 'Pause', p_d: 'The owner sleeps. The nightmares froze.', p_res: 'Resume', p_quit: 'Give up and go to menu',
+  },
+};
+function t(k, ...a) { const v = STR[LANG][k] ?? STR.ru[k] ?? k; return typeof v === 'function' ? v(...a) : v; }
+
 // ---------- Поверхности ----------
 const SURF = {
   floor:  { name: 'Паркет',          k: 1.0 },
@@ -102,36 +236,36 @@ const SURF = {
 
 // ---------- Коты ----------
 const CATS = {
-  murka: { name: 'Мурка', price: 0, color: '#a7a6b8', desc: 'Домашняя кошка. Всё понемногу.',
+  murka: { price: 0, color: '#a7a6b8',
     paw: 1, pawDmg: 1, pawCd: 1, noise: 1, sense: 1, fire: 1, gazeDmg: 1, move: 14 },
-  siam: { name: 'Сиамка', price: 200, color: '#eadfc8', desc: 'Тихая и зоркая: чутьё ×1.6, топот −30%, частый взгляд. Лапка поменьше.',
+  siam: { price: 200, color: '#eadfc8',
     paw: 0.85, pawDmg: 0.9, pawCd: 0.9, noise: 0.7, sense: 1.6, fire: 0.75, gazeDmg: 1, move: 20 },
-  maine: { name: 'Мейн-кун', price: 450, color: '#8a6a4c', desc: 'Огромная лапа ×1.5 и урон ×1.8, но топает на 30% громче и неспешно ходит.',
+  maine: { price: 450, color: '#8a6a4c',
     paw: 1.5, pawDmg: 1.8, pawCd: 1.15, noise: 1.3, sense: 0.9, fire: 1.2, gazeDmg: 1.3, move: 8 },
-  tiger: { name: 'Тигр', price: 1500, color: '#e58a2c', desc: 'Просто лежит поперёк всех линий. Кошмары разбиваются о него сами, Скрипуны при нём боятся пикнуть. Иногда храпит.',
+  tiger: { price: 1500, color: '#e58a2c',
     lazy: true },
 };
 
 // ---------- Улучшения ----------
 const UPG = [
-  { id: 'pawSize', name: 'Размер лапы',     desc: '+15% к радиусу удара', base: 40, max: 5 },
-  { id: 'pawDmg',  name: 'Сила лапы',       desc: '+25% к урону лапой', base: 40, max: 5 },
-  { id: 'gazeDmg', name: 'Острый взгляд',   desc: '+25% к урону дальней атаки', base: 35, max: 5 },
-  { id: 'gazeRate',name: 'Частый взгляд',   desc: 'Дальняя атака на 12% чаще', base: 45, max: 5 },
-  { id: 'sense',   name: 'Чутьё',           desc: '+45 к радиусу, в котором видны невидимки', base: 50, max: 5 },
-  { id: 'soft',    name: 'Мягкие подушечки',desc: 'Топот на 12% тише', base: 60, max: 5 },
-  { id: 'purr',    name: 'Мурчание',        desc: 'Хозяйка успокаивается на 25% быстрее', base: 55, max: 5 },
-  { id: 'growl',   name: 'Грозный рык',     desc: 'Перезарядка рыка −15%, шум −10%', base: 70, max: 4 },
+  { id: 'pawSize', base: 40, max: 5 },
+  { id: 'pawDmg', base: 40, max: 5 },
+  { id: 'gazeDmg', base: 35, max: 5 },
+  { id: 'gazeRate', base: 45, max: 5 },
+  { id: 'sense', base: 50, max: 5 },
+  { id: 'soft', base: 60, max: 5 },
+  { id: 'purr', base: 55, max: 5 },
+  { id: 'growl', base: 70, max: 4 },
 ];
 const upgCost = (u, lvl) => Math.round(u.base * (1 + lvl * 0.8));
 
 // ---------- Кошмары ----------
 const EN = {
-  shadow:  { name: 'Тень',    hp: 30,  spd: 22, r: 26, dust: 4,  hint: '' },
-  spider:  { name: 'Паучок',  hp: 14,  spd: 52, r: 18, dust: 3,  hint: 'Паучок: хрупкий, но очень быстрый.' },
-  creaker: { name: 'Скрипун', hp: 45,  spd: 17, r: 28, dust: 8,  noise: 1.6, hint: 'Скрипун сам шумит, пока жив, и не даёт хозяйке успокоиться. Убей его первым!' },
-  ghost:   { name: 'Призрак', hp: 26,  spd: 26, r: 24, dust: 7,  invisible: true, hint: 'Призраки невидимы. Их видно в круге чутья вокруг кота или по E. Лапа бьёт и вслепую.' },
-  bugbear: { name: 'Бабайка', hp: 130, spd: 12, r: 40, dust: 15, heavy: true, hint: 'Бабайка: толстокожий. Рык его не сметает, только ранит.' },
+  shadow:  { hp: 30,  spd: 22, r: 26, dust: 4 },
+  spider:  { hp: 14,  spd: 52, r: 18, dust: 3 },
+  creaker: { hp: 45,  spd: 17, r: 28, dust: 8,  noise: 1.6 },
+  ghost: { hp: 26,  spd: 26, r: 24, dust: 7,  invisible: true },
+  bugbear: { hp: 130, spd: 12, r: 40, dust: 15, heavy: true },
 };
 
 // ---------- Сохранение ----------
@@ -212,14 +346,14 @@ function buildSpawns(n, rnd) {
 function nightHints(n) {
   const h = [];
   if (n === 1) {
-    h.push({ t: 0.5, text: 'Кошмары ползут к кровати справа. Кот сам бьёт взглядом по своей линии.' });
-    h.push({ t: 7, text: 'W / S (или клик по коту слева) — сменить линию.' });
-    h.push({ t: 14, text: 'Клик по полю — удар лапой. Это громко: следи за шкалой сна!' });
-    h.push({ t: 22, text: 'На ковре топот почти не слышен. Наведи лапу — увидишь, сколько будет шума.' });
-    h.push({ t: 31, text: 'Q — Рык: сметает все линии, кроме твоей. Очень громко, береги на крайний случай.' });
+    h.push({ t: 0.5, text: 'h1_1' });
+    h.push({ t: 7, text: 'h1_2' });
+    h.push({ t: 14, text: 'h1_3' });
+    h.push({ t: 22, text: 'h1_4' });
+    h.push({ t: 31, text: 'h1_5' });
   }
   if (n === 2) {
-    h.push({ t: 0.5, text: 'Лоток с песком глушит топот лучше всего. Скрипучие доски — наоборот, вдвое громче.' });
+    h.push({ t: 0.5, text: 'h2_1' });
   }
   return h;
 }
@@ -250,7 +384,7 @@ function addNoise(v, x, y, label = true) {
   S.wake += v; S.quietT = 0;
   if (label && v >= 0.5) {
     S.fx.push({ type: 'ring', x, y, r0: 10, r1: 30 + v * 9, t: 0, life: 0.6, color: v > 8 ? '#ff7a7a' : v > 4 ? '#f4d58d' : '#8fe0b0' });
-    addText(x, y - 30, '+' + v.toFixed(1) + ' шума', v > 8 ? '#ff9a9a' : v > 4 ? '#f4d58d' : '#a8f0c4', 15);
+    addText(x, y - 30, t('noise_plus', v.toFixed(1)), v > 8 ? '#ff9a9a' : v > 4 ? '#f4d58d' : '#a8f0c4', 15);
   }
 }
 function surfAt(x, y) {
@@ -314,12 +448,12 @@ function update(dt) {
   // спавн
   while (S.si < S.spawns.length && S.t >= S.spawns[S.si].t) {
     const s = S.spawns[S.si++];
-    if (s.wave && !S.waveShown) { S.waveShown = true; showHint('Кошмар сгущается! Большая волна.', 4); }
+    if (s.wave && !S.waveShown) { S.waveShown = true; showHint('h_wave', 4); }
     const def = EN[s.type], k = 1 + 0.15 * (S.n - 1);
     S.enemies.push({ type: s.type, def, lane: s.lane, x: W + 30 + Math.random() * 20, y: laneY(s.lane) + (Math.random() * 16 - 8),
       hp: def.hp * k, maxHp: def.hp * k, spd: def.spd * (1 + 0.03 * (S.n - 1)) * (0.9 + Math.random() * 0.2), r: def.r,
       flash: 0, ph: Math.random() * 6, revealT: 0, dead: false });
-    if (!P.seen[s.type]) { P.seen[s.type] = true; if (def.hint) showHint(def.hint, 7); save(); }
+    if (!P.seen[s.type]) { P.seen[s.type] = true; if (STR.ru['hint_' + s.type]) showHint('hint_' + s.type, 7); save(); }
   }
   // кот
   const ty = laneY(S.lane);
@@ -365,13 +499,13 @@ function update(dt) {
       addNoise(22, BED_X - 30, e.y);
       S.tossT = 1.2; S.shake = 10;
       S.fx.push({ type: 'bedhit', x: BED_X - 10, y: e.y, t: 0, life: 0.6 });
-      showHint('Кошмар добрался до кровати! Хозяйка ворочается…', 3);
+      showHint('h_bed', 3);
     }
   }
   // тигр храпит
   if (st.lazy) {
     S.snoreT -= dt;
-    if (S.snoreT <= 0) { S.snoreT = 6 + Math.random() * 3; addNoise(7, CAT_X, FT + 60); addText(CAT_X + 30, FT + 30, 'Хррр…', '#ffd59a', 22); }
+    if (S.snoreT <= 0) { S.snoreT = 6 + Math.random() * 3; addNoise(7, CAT_X, FT + 60); addText(CAT_X + 30, FT + 30, t('snore'), '#ffd59a', 22); }
   }
   // сон хозяйки
   S.quietT += dt;
@@ -413,7 +547,7 @@ function drawFloor() {
     ctx.fillStyle = '#4a3828'; ctx.fillRect(x + 3, y + LH * 0.25 + 2, CW - 6, LH * 0.5 - 4);
     ctx.strokeStyle = '#d98b5f'; ctx.lineWidth = 2; ctx.beginPath();
     ctx.moveTo(x + 14, y + LH * 0.5); for (let i = 1; i <= 6; i++) ctx.lineTo(x + 14 + i * (CW - 28) / 6, y + LH * 0.5 + (i % 2 ? -6 : 6)); ctx.stroke();
-    ctx.fillStyle = '#d98b5f'; ctx.font = '700 12px ' + FONT_B; ctx.textAlign = 'center'; ctx.fillText('скрип ×1.8', x + CW / 2, y + LH * 0.25 - 4);
+    ctx.fillStyle = '#d98b5f'; ctx.font = '700 12px ' + FONT_B; ctx.textAlign = 'center'; ctx.fillText(t('tile_creak'), x + CW / 2, y + LH * 0.25 - 4);
   }
   // ковры
   for (const c of S.map.carpets) {
@@ -425,7 +559,7 @@ function drawFloor() {
       const cx = x + i * CW + CW / 2, cy = y + j * LH + LH / 2;
       ctx.beginPath(); ctx.moveTo(cx, cy - 16); ctx.lineTo(cx + 12, cy); ctx.lineTo(cx, cy + 16); ctx.lineTo(cx - 12, cy); ctx.closePath(); ctx.fill();
     }
-    ctx.fillStyle = '#c88ad0'; ctx.font = '700 12px ' + FONT_B; ctx.textAlign = 'left'; ctx.fillText('ковёр ×0.4', x + 16, y + 28);
+    ctx.fillStyle = '#c88ad0'; ctx.font = '700 12px ' + FONT_B; ctx.textAlign = 'left'; ctx.fillText(t('tile_carpet'), x + 16, y + 28);
   }
   // лоток
   for (const s of S.map.sands) {
@@ -433,7 +567,7 @@ function drawFloor() {
     rr(x + 6, y + 8, CW - 12, LH - 16, 10); ctx.fillStyle = '#5a6a8e'; ctx.fill();
     rr(x + 13, y + 15, CW - 26, LH - 30, 6); ctx.fillStyle = '#a08c62'; ctx.fill();
     ctx.fillStyle = '#c4b088'; for (let i = 0; i < 26; i++) { ctx.fillRect(x + 16 + ((i * 37) % (CW - 32)), y + 18 + ((i * 23) % (LH - 36)), 2, 2); }
-    ctx.fillStyle = '#e8dcbc'; ctx.font = '700 12px ' + FONT_B; ctx.textAlign = 'center'; ctx.fillText('песок ×0.2', x + CW / 2, y + LH / 2 + 4);
+    ctx.fillStyle = '#e8dcbc'; ctx.font = '700 12px ' + FONT_B; ctx.textAlign = 'center'; ctx.fillText(t('tile_sand'), x + CW / 2, y + LH / 2 + 4);
   }
   // разметка линий
   ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 2;
@@ -667,7 +801,7 @@ function drawHud() {
   ctx.fillStyle = '#16122a'; ctx.fillRect(0, 0, W, FT - 6);
   // шкала сна
   ctx.textAlign = 'left'; ctx.fillStyle = '#a59cbd'; ctx.font = '700 13px ' + FONT_B;
-  ctx.fillText('ХОЗЯЙКА ПРОСЫПАЕТСЯ', 20, 24);
+  ctx.fillText(t('hud_wake'), 20, 24);
   const bw = 300, bx = 20, by = 34;
   rr(bx, by, bw, 20, 10); ctx.fillStyle = '#2a2440'; ctx.fill();
   const w = S.wake / 100;
@@ -675,13 +809,13 @@ function drawHud() {
   if (w > 0.01) { rr(bx, by, Math.max(20, bw * w), 20, 10); ctx.fillStyle = col; ctx.fill(); }
   ctx.fillStyle = '#ece6f7'; ctx.font = '800 13px ' + FONT_B; ctx.textAlign = 'right';
   ctx.fillText(Math.round(S.wake) + '%', bx + bw - 8, by + 15);
-  if (S.quietT > 1.5 && S.wake > 0.5) { ctx.textAlign = 'left'; ctx.fillStyle = '#8fe0b0'; ctx.font = '700 12px ' + FONT_B; ctx.fillText('засыпает глубже…', bx + bw + 10, by + 15); }
-  else if (S.wake > 75) { ctx.textAlign = 'left'; ctx.fillStyle = '#ff9a9a'; ctx.font = '800 12px ' + FONT_B; ctx.fillText('тише!', bx + bw + 10, by + 15); }
+  if (S.quietT > 1.5 && S.wake > 0.5) { ctx.textAlign = 'left'; ctx.fillStyle = '#8fe0b0'; ctx.font = '700 12px ' + FONT_B; ctx.fillText(t('hud_calm'), bx + bw + 10, by + 15); }
+  else if (S.wake > 75) { ctx.textAlign = 'left'; ctx.fillStyle = '#ff9a9a'; ctx.font = '800 12px ' + FONT_B; ctx.fillText(t('hud_shh'), bx + bw + 10, by + 15); }
   // часы ночи
   const k = clamp(S.t / S.dur, 0, 1);
   const mins = 23 * 60 + k * 7 * 60; const hh = Math.floor(mins / 60) % 24, mm = Math.floor(mins % 60);
   ctx.textAlign = 'center'; ctx.fillStyle = '#f4d58d'; ctx.font = '400 26px ' + FONT_D;
-  ctx.fillText('Ночь ' + S.n + ' · ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'), 590, 30);
+  ctx.fillText(t('hud_night', S.n) + ' · ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'), 590, 30);
   const px = 470, pw = 240, py = 44;
   rr(px, py, pw, 8, 4); ctx.fillStyle = '#2a2440'; ctx.fill();
   const g = ctx.createLinearGradient(px, 0, px + pw, 0); g.addColorStop(0, '#5a5fb0'); g.addColorStop(1, '#ffb86a');
@@ -689,11 +823,11 @@ function drawHud() {
   ctx.fillStyle = '#e8e6ff'; ctx.beginPath(); ctx.arc(px - 12, py + 4, 7, 0, 7); ctx.fill();
   ctx.fillStyle = '#16122a'; ctx.beginPath(); ctx.arc(px - 9, py + 2, 6, 0, 7); ctx.fill();
   ctx.fillStyle = '#ffb86a'; ctx.beginPath(); ctx.arc(px + pw + 12, py + 4, 6, 0, 7); ctx.fill();
-  ctx.fillStyle = '#a59cbd'; ctx.font = '700 11px ' + FONT_B; ctx.fillText('до рассвета', 590, py + 24);
+  ctx.fillStyle = '#a59cbd'; ctx.font = '700 11px ' + FONT_B; ctx.fillText(t('hud_dawn'), 590, py + 24);
   // пыль
   ctx.textAlign = 'right'; ctx.fillStyle = '#f4d58d'; ctx.font = '800 22px ' + FONT_B;
   ctx.fillText('✦ ' + (P.dust + S.earned), W - 20, 34);
-  ctx.fillStyle = '#a59cbd'; ctx.font = '700 12px ' + FONT_B; ctx.fillText('сонная пыль · ' + CATS[P.cat].name, W - 20, 54);
+  ctx.fillStyle = '#a59cbd'; ctx.font = '700 12px ' + FONT_B; ctx.fillText(t('hud_dust', t('cat_' + P.cat)), W - 20, 54);
 }
 
 const BTN = {};
@@ -713,25 +847,25 @@ function drawBar() {
   if (st.lazy) {
     BTN.up = BTN.down = BTN.growl = BTN.sense = null;
     ctx.fillStyle = '#ffd59a'; ctx.font = '400 20px ' + FONT_D; ctx.textAlign = 'left';
-    ctx.fillText('Тигр лежит. Тигру всё равно. Кошмары разбиваются о него сами.', 20, y0 + 30);
+    ctx.fillText(t('bar_tiger'), 20, y0 + 30, W - 140);
   } else {
     btn('up', 10, 54, '▲', null, S.lane > 0, null, 'W');
     btn('down', 70, 54, '▼', null, S.lane < LANES - 1, null, 'S');
-    btn('growl', 136, 170, 'Рык', S.growlT > 0 ? Math.ceil(S.growlT) + ' с' : 'чистит другие линии', S.growlT <= 0, S.growlT / st.growlCd, 'Q');
-    btn('sense', 312, 170, 'Чутьё', S.senseCdT > 0 ? Math.ceil(S.senseCdT) + ' с' : 'видеть невидимок', S.senseCdT <= 0, S.senseCdT / 12, 'E');
+    btn('growl', 136, 170, t('bar_growl'), S.growlT > 0 ? t('bar_sec', Math.ceil(S.growlT)) : t('bar_growl_sub'), S.growlT <= 0, S.growlT / st.growlCd, 'Q');
+    btn('sense', 312, 170, t('bar_sense'), S.senseCdT > 0 ? t('bar_sec', Math.ceil(S.senseCdT)) : t('bar_sense_sub'), S.senseCdT <= 0, S.senseCdT / 12, 'E');
     // лапа
     ctx.textAlign = 'left'; ctx.fillStyle = S.pawT > 0 ? '#7d7596' : '#ffc2d1'; ctx.font = '800 14px ' + FONT_B;
-    ctx.fillText('Лапа: клик по полю', 500, y0 + 20);
+    ctx.fillText(t('bar_paw'), 500, y0 + 20, 190);
     ctx.fillStyle = '#a59cbd'; ctx.font = '700 11px ' + FONT_B;
-    ctx.fillText('урон ' + Math.round(st.pawDmg) + ' · радиус ' + Math.round(st.pawR) + ' · шум ' + st.pawNoise.toFixed(1), 500, y0 + 36);
+    ctx.fillText(t('bar_paw_stats', Math.round(st.pawDmg), Math.round(st.pawR), st.pawNoise.toFixed(1)), 500, y0 + 36, 190);
   }
-  btn('pause', W - 100, 90, 'Пауза', null, true, null, 'P');
+  btn('pause', W - 100, 90, t('bar_pause'), null, true, null, 'P');
   // легенда
   if (!st.lazy) {
     ctx.textAlign = 'left'; ctx.font = '700 11px ' + FONT_B; ctx.fillStyle = '#a59cbd';
-    ctx.fillText('Шум топота:', 700, y0 + 20);
-    ctx.fillText('паркет ×1 · ковёр ×0.4', 700, y0 + 34);
-    ctx.fillText('песок ×0.2 · скрип ×1.8', 700, y0 + 47);
+    ctx.fillText(t('leg_1'), 700, y0 + 20);
+    ctx.fillText(t('leg_2'), 700, y0 + 34);
+    ctx.fillText(t('leg_3'), 700, y0 + 47);
   }
 }
 
@@ -740,11 +874,11 @@ function drawHint() {
   const a = Math.min(1, S.hintT * 2);
   ctx.save(); ctx.globalAlpha = a;
   ctx.font = '700 16px ' + FONT_B;
-  const tw = Math.min(ctx.measureText(S.hint).width + 36, W - FX0 - 20);
+  const tw = Math.min(ctx.measureText(t(S.hint)).width + 36, W - FX0 - 20);
   const x = FX0 + (W - FX0) / 2 - tw / 2, y = FT + 10;
   rr(x, y, tw, 34, 17); ctx.fillStyle = 'rgba(22,18,42,.92)'; ctx.fill();
   ctx.strokeStyle = '#f4d58d'; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.fillStyle = '#ece6f7'; ctx.textAlign = 'center'; ctx.fillText(S.hint, x + tw / 2, y + 23, tw - 20);
+  ctx.fillStyle = '#ece6f7'; ctx.textAlign = 'center'; ctx.fillText(t(S.hint), x + tw / 2, y + 23, tw - 20);
   ctx.restore();
 }
 
@@ -776,7 +910,7 @@ function draw() {
     ctx.strokeStyle = 'rgba(' + col + ',' + (S.pawT > 0 ? 0.25 : 0.7) + ')'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
     ctx.beginPath(); ctx.arc(S.mouse.x, S.mouse.y, st.pawR, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(' + col + ',.9)'; ctx.font = '800 12px ' + FONT_B; ctx.textAlign = 'center';
-    ctx.fillText('шум ' + n.toFixed(1), S.mouse.x, S.mouse.y + st.pawR + 14);
+    ctx.fillText(t('paw_noise', n.toFixed(1)), S.mouse.x, S.mouse.y + st.pawR + 14);
   }
   drawFx();
   drawHint();
@@ -795,18 +929,18 @@ function showTitle() {
   screen = 'title';
   const cont = P.night > 1 || P.dust > 0;
   showOverlay(`
-    <h1>Кот-хранитель</h1>
-    <p>Хозяйка спит. Из темноты к кровати ползут кошмары. Ты — кот, и только ты стоишь между ними и её сном.</p>
-    <p>Но защищать надо <b>тихо</b>: каждый удар лапой, каждый рык шумит. Если хозяйка проснётся — ночь проиграна. Продержись до рассвета.</p>
+    <h1>${t('title')}</h1>
+    <p>${t('t_intro1')}</p>
+    <p>${t('t_intro2')}</p>
     <div class="keys">
-      <b>Клик по полю</b><span>Удар лапой по области. Громко! На ковре и песке тише, на скрипучей доске — громче.</span>
-      <b>W / S, ▲ ▼</b><span>Сменить линию. Кот сам бьёт взглядом по своей линии — это бесшумно.</span>
-      <b>Q — Рык</b><span>Сметает кошмары со всех линий, кроме твоей. Очень громко.</span>
-      <b>E — Чутьё</b><span>На 4 секунды показывает невидимых кошмаров.</span>
-      <b>P / Esc</b><span>Пауза.</span>
+      <b>${t('k_click')}</b><span>${t('k_click_d')}</span>
+      <b>W / S, ▲ ▼</b><span>${t('k_move_d')}</span>
+      <b>${t('k_growl')}</b><span>${t('k_growl_d')}</span>
+      <b>${t('k_sense')}</b><span>${t('k_sense_d')}</span>
+      <b>P / Esc</b><span>${t('k_pause_d')}</span>
     </div>
     <div class="row">
-      ${cont ? `<button class="primary" id="b-cont">Продолжить · ночь ${P.night}</button><button id="b-shop">Магазин</button><button id="b-new">Новая игра</button>` : `<button class="primary" id="b-start">Начать ночь 1</button>`}
+      ${cont ? `<button class="primary" id="b-cont">${t('b_continue', P.night)}</button><button id="b-shop">${t('b_shop')}</button><button id="b-new">${t('b_new')}</button>` : `<button class="primary" id="b-start">${t('b_start1')}</button>`}
     </div>`);
   bind('b-start', startNight); bind('b-cont', startNight); bind('b-shop', showShop);
   bind('b-new', () => { P = newSave(); save(); S = makeNight(1); showTitle(); });
@@ -835,18 +969,24 @@ function endNight(win) {
     P.dust += gain;
   }
   save();
+  lastResult = { win, n: S.n, kills: S.kills, bedHits: S.bedHits, maxWake: S.maxWake, earned, bonus, quiet, gain };
+  showResult();
+}
+let lastResult = null;
+function showResult() {
+  const { win, n, kills, bedHits, maxWake, earned, bonus, quiet, gain } = lastResult;
   showOverlay(`
-    <h2>${win ? 'Рассвет! Ночь ' + S.n + ' пережита' : 'Хозяйка проснулась…'}</h2>
-    <p>${win ? 'Хозяйка сладко потягивается и ничего не помнит. Кошмары растаяли в утреннем свете.' : 'Она садится в кровати и включает свет. Кошмары разбежались, но ночь испорчена. Половина пыли сохранена.'}</p>
+    <h2>${win ? t('r_win', n) : t('r_lose')}</h2>
+    <p>${win ? t('r_win_d') : t('r_lose_d')}</p>
     <div class="stat">
-      <span>Кошмаров побеждено</span><b>${S.kills}</b>
-      <span>Добрались до кровати</span><b>${S.bedHits}</b>
-      <span>Пик пробуждения</span><b>${Math.round(S.maxWake)}%</b>
-      <span>Пыль с кошмаров</span><b class="dust">${win ? earned : earned + ' → ' + gain}</b>
-      ${win ? `<span>Рассвет</span><b class="dust">+${bonus}</b><span>Тихая ночь</span><b class="dust">+${quiet}</b>` : ''}
-      <span>Всего пыли</span><b class="dust">✦ ${P.dust}</b>
+      <span>${t('r_kills')}</span><b>${kills}</b>
+      <span>${t('r_bed')}</span><b>${bedHits}</b>
+      <span>${t('r_peak')}</span><b>${Math.round(maxWake)}%</b>
+      <span>${t('r_dust')}</span><b class="dust">${win ? earned : earned + ' → ' + gain}</b>
+      ${win ? `<span>${t('r_dawn')}</span><b class="dust">+${bonus}</b><span>${t('r_quiet')}</span><b class="dust">+${quiet}</b>` : ''}
+      <span>${t('r_total')}</span><b class="dust">✦ ${P.dust}</b>
     </div>
-    <div class="row"><button class="primary" id="b-shop">В магазин</button><button id="b-next">${win ? 'Сразу ночь ' + P.night : 'Ещё раз'}</button></div>`);
+    <div class="row"><button class="primary" id="b-shop">${t('b_to_shop')}</button><button id="b-next">${win ? t('b_next', P.night) : t('b_retry')}</button></div>`);
   bind('b-shop', showShop); bind('b-next', startNight);
 }
 
@@ -854,21 +994,21 @@ function showShop() {
   screen = 'shop';
   const cats = Object.entries(CATS).map(([id, c]) => {
     const own = P.owned[id], sel = P.cat === id;
-    const btn = sel ? '<button disabled>Выбран</button>' : own ? `<button data-sel="${id}">Выбрать</button>` : `<button data-buy="${id}" ${P.dust < c.price ? 'disabled' : ''}>Купить · ✦ ${c.price}</button>`;
-    return `<div class="item ${sel ? 'sel' : ''}"><div class="t">${c.name}</div><div class="d">${c.desc}</div>${btn}</div>`;
+    const btn = sel ? `<button disabled>${t('s_selected')}</button>` : own ? `<button data-sel="${id}">${t('s_select')}</button>` : `<button data-buy="${id}" ${P.dust < c.price ? 'disabled' : ''}>${t('s_buy', c.price)}</button>`;
+    return `<div class="item ${sel ? 'sel' : ''}"><div class="t">${t('cat_' + id)}</div><div class="d">${t('catd_' + id)}</div>${btn}</div>`;
   }).join('');
   const ups = UPG.map(u => {
     const lv = P.up[u.id], cost = upgCost(u, lv), max = lv >= u.max;
     const bars = Array.from({ length: u.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
-    return `<div class="item"><div class="t">${u.name}</div><div class="lv">${bars}</div><div class="d">${u.desc}</div>
-      ${max ? '<button disabled>Максимум</button>' : `<button data-up="${u.id}" ${P.dust < cost ? 'disabled' : ''}>Улучшить · ✦ ${cost}</button>`}</div>`;
+    return `<div class="item"><div class="t">${t('up_' + u.id)}</div><div class="lv">${bars}</div><div class="d">${t('upd_' + u.id)}</div>
+      ${max ? `<button disabled>${t('s_max')}</button>` : `<button data-up="${u.id}" ${P.dust < cost ? 'disabled' : ''}>${t('s_upgrade', cost)}</button>`}</div>`;
   }).join('');
   showOverlay(`
-    <h2>Кошачья лавка</h2>
-    <p>Сонная пыль: <span class="dust">✦ ${P.dust}</span>. Улучшения действуют на любого кота.</p>
-    <div class="section-t">Коты</div><div class="shop">${cats}</div>
-    <div class="section-t">Улучшения</div><div class="shop">${ups}</div>
-    <div class="row"><button class="primary" id="b-go">Начать ночь ${P.night}</button><button id="b-cheat">+500 ✦ (чит прототипа)</button><button id="b-title">Меню</button></div>`);
+    <h2>${t('s_title')}</h2>
+    <p>${t('s_dust', P.dust)}</p>
+    <div class="section-t">${t('s_cats')}</div><div class="shop">${cats}</div>
+    <div class="section-t">${t('s_ups')}</div><div class="shop">${ups}</div>
+    <div class="row"><button class="primary" id="b-go">${t('s_go', P.night)}</button><button id="b-cheat">${t('s_cheat')}</button><button id="b-title">${t('s_menu')}</button></div>`);
   card.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { const id = b.dataset.buy; if (P.dust >= CATS[id].price) { P.dust -= CATS[id].price; P.owned[id] = true; P.cat = id; save(); showShop(); } });
   card.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => { P.cat = b.dataset.sel; save(); showShop(); });
   card.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const u = UPG.find(x => x.id === b.dataset.up); const c = upgCost(u, P.up[u.id]); if (P.dust >= c && P.up[u.id] < u.max) { P.dust -= c; P.up[u.id]++; save(); showShop(); } });
@@ -876,11 +1016,14 @@ function showShop() {
   S = makeNight(P.night);
 }
 
+function showPause() {
+  showOverlay(`<h2>${t('p_title')}</h2><p>${t('p_d')}</p><div class="row"><button class="primary" id="b-res">${t('p_res')}</button><button id="b-quit">${t('p_quit')}</button></div>`);
+  bind('b-res', togglePause); bind('b-quit', () => { S = makeNight(P.night); showTitle(); });
+}
 function togglePause() {
   if (screen === 'night') {
     screen = 'pause';
-    showOverlay(`<h2>Пауза</h2><p>Хозяйка спит. Кошмары замерли.</p><div class="row"><button class="primary" id="b-res">Продолжить</button><button id="b-quit">Сдаться и выйти в меню</button></div>`);
-    bind('b-res', togglePause); bind('b-quit', () => { S = makeNight(P.night); showTitle(); });
+    showPause();
   } else if (screen === 'pause') { screen = 'night'; hideOverlay(); last = performance.now(); }
 }
 
@@ -926,6 +1069,25 @@ function frame(now) {
   if (S) draw();
   requestAnimationFrame(frame);
 }
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.title = t('title');
+  document.getElementById('foot-text').textContent = t('foot');
+  cv.setAttribute('aria-label', LANG === 'ru' ? 'Игровое поле: спальня из пяти линий' : 'Game field: a bedroom with five lanes');
+  ['ru', 'en'].forEach(l => { const b = document.getElementById('lang-' + l); b.classList.toggle('on', l === LANG); b.setAttribute('aria-pressed', l === LANG); });
+}
+function setLang(l) {
+  if (l === LANG) return;
+  LANG = l; try { localStorage.setItem(LANG_KEY, l); } catch (e) {}
+  applyLang();
+  if (screen === 'title') showTitle();
+  else if (screen === 'shop') showShop();
+  else if (screen === 'result') showResult();
+  else if (screen === 'pause') showPause();
+}
+document.getElementById('lang-ru').onclick = () => setLang('ru');
+document.getElementById('lang-en').onclick = () => setLang('en');
+applyLang();
 S = makeNight(P.night);
 showTitle();
 requestAnimationFrame(frame);
