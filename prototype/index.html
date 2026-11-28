@@ -77,7 +77,7 @@ button:focus-visible { outline: 3px solid var(--moon); outline-offset: 2px; }
   <canvas id="game" width="1000" height="660" aria-label="Игровое поле: спальня из пяти линий"></canvas>
   <div id="overlay" class="overlay"><div class="card" id="card"></div></div>
 </div>
-<div class="foot"><span id="foot-text"></span><span class="lang" role="group" aria-label="Language"><button id="lang-ru" type="button">RU</button><button id="lang-en" type="button">EN</button></span></div>
+<div class="foot"><span id="foot-text"></span><span class="lang"><button id="snd-sfx" type="button"></button><button id="snd-mus" type="button"></button></span><span class="lang" role="group" aria-label="Language"><button id="lang-ru" type="button">RU</button><button id="lang-en" type="button">EN</button></span></div>
 <script>
 'use strict';
 // ============================================================
@@ -105,7 +105,8 @@ let LANG = (() => {
 const STR = {
   ru: {
     title: 'Кот-хранитель',
-    foot: 'Прототип. Клик по полю — удар лапой · W/S или клик слева — сменить линию · Q — рык · E — чутьё · P — пауза',
+    foot: 'Прототип. Клик по полю — удар лапой · W/S или клик слева — сменить линию · Q — рык · E — чутьё · P — пауза · M — звук · N — музыка',
+    snd_on: 'Звук: вкл', snd_off: 'Звук: выкл', mus_on: 'Музыка: вкл', mus_off: 'Музыка: выкл',
     cat_murka: 'Мурка', cat_siam: 'Сиамка', cat_maine: 'Мейн-кун', cat_tiger: 'Тигр',
     catd_murka: 'Домашняя кошка. Всё понемногу.',
     catd_siam: 'Тихая и зоркая: чутьё ×1.6, топот −30%, частый взгляд. Лапка поменьше.',
@@ -150,7 +151,7 @@ const STR = {
     k_move_d: 'Сменить линию. Кот сам бьёт взглядом по своей линии — это бесшумно.',
     k_growl: 'Q — Рык', k_growl_d: 'Сметает кошмары со всех линий, кроме твоей. Очень громко.',
     k_sense: 'E — Чутьё', k_sense_d: 'На 4 секунды показывает невидимых кошмаров.',
-    k_pause_d: 'Пауза.',
+    k_pause_d: 'Пауза.', k_sound_d: 'Включить или выключить звуки и музыку. Кнопки есть и под полем.',
     b_continue: n => 'Продолжить · ночь ' + n, b_shop: 'Магазин', b_new: 'Новая игра', b_start1: 'Начать ночь 1',
     r_win: n => 'Рассвет! Ночь ' + n + ' пережита', r_lose: 'Хозяйка проснулась…',
     r_win_d: 'Хозяйка сладко потягивается и ничего не помнит. Кошмары растаяли в утреннем свете.',
@@ -165,7 +166,8 @@ const STR = {
   },
   en: {
     title: 'Guardian Cat',
-    foot: 'Prototype. Click the floor to swat · W/S or click on the left to switch lanes · Q growl · E sense · P pause',
+    foot: 'Prototype. Click the floor to swat · W/S or click on the left to switch lanes · Q growl · E sense · P pause · M sound · N music',
+    snd_on: 'Sound: on', snd_off: 'Sound: off', mus_on: 'Music: on', mus_off: 'Music: off',
     cat_murka: 'Murka', cat_siam: 'Siamese', cat_maine: 'Maine Coon', cat_tiger: 'Tiger',
     catd_murka: 'A house cat. A bit of everything.',
     catd_siam: 'Quiet and sharp-eyed: sense ×1.6, swats 30% quieter, faster glare. Smaller paw.',
@@ -210,7 +212,7 @@ const STR = {
     k_move_d: 'Switch lanes. The cat glares at nightmares in his lane on his own, silently.',
     k_growl: 'Q, Growl', k_growl_d: 'Sweeps nightmares off every lane except yours. Very loud.',
     k_sense: 'E, Sense', k_sense_d: 'Reveals invisible nightmares for 4 seconds.',
-    k_pause_d: 'Pause.',
+    k_pause_d: 'Pause.', k_sound_d: 'Turn sound effects and music on or off. The buttons are also below the field.',
     b_continue: n => 'Continue · night ' + n, b_shop: 'Shop', b_new: 'New game', b_start1: 'Start night 1',
     r_win: n => 'Dawn! Night ' + n + ' survived', r_lose: 'The owner woke up…',
     r_win_d: 'The owner stretches sweetly and remembers nothing. The nightmares melted in the morning light.',
@@ -401,6 +403,7 @@ function kill(e, how) {
   const d = e.def.dust; S.earned += d;
   S.fx.push({ type: 'puff', x: e.x, y: e.y, t: 0, life: 0.5, r: e.r, color: e.type === 'ghost' ? '#bfeaff' : '#6a4a8a' });
   addText(e.x, e.y - 10, '+' + d + ' ✦', '#f4d58d', 16);
+  SFX.pop();
 }
 function damage(e, v) { e.hp -= v; e.flash = 0.12; if (e.hp <= 0) kill(e); }
 
@@ -417,6 +420,7 @@ function paw(x, y) {
     if (Math.hypot(e.x - x, e.y - y) < st.pawR + e.r * 0.5) { damage(e, st.pawDmg); e.revealT = 1.2; }
   }
   addNoise(noise, x, y);
+  SFX.paw(noise, s);
   S.shake = Math.max(S.shake, 3);
 }
 function growl() {
@@ -429,6 +433,7 @@ function growl() {
   }
   S.fx.push({ type: 'growl', t: 0, life: 0.8, lane: S.lane });
   addNoise(st.growlNoise, CAT_X + 40, S.catY - 20);
+  SFX.growl();
   S.shake = 14;
 }
 function sense() {
@@ -436,6 +441,7 @@ function sense() {
   if (screen !== 'night' || st.lazy || S.senseCdT > 0) return;
   S.senseT = 4; S.senseCdT = 12;
   S.fx.push({ type: 'sense', t: 0, life: 0.9 });
+  SFX.sense();
 }
 
 // ---------- Обновление ----------
@@ -448,7 +454,7 @@ function update(dt) {
   // спавн
   while (S.si < S.spawns.length && S.t >= S.spawns[S.si].t) {
     const s = S.spawns[S.si++];
-    if (s.wave && !S.waveShown) { S.waveShown = true; showHint('h_wave', 4); }
+    if (s.wave && !S.waveShown) { S.waveShown = true; showHint('h_wave', 4); SFX.wave(); }
     const def = EN[s.type], k = 1 + 0.15 * (S.n - 1);
     S.enemies.push({ type: s.type, def, lane: s.lane, x: W + 30 + Math.random() * 20, y: laneY(s.lane) + (Math.random() * 16 - 8),
       hp: def.hp * k, maxHp: def.hp * k, spd: def.spd * (1 + 0.03 * (S.n - 1)) * (0.9 + Math.random() * 0.2), r: def.r,
@@ -475,6 +481,7 @@ function update(dt) {
     if (target && S.fireT <= 0 && Math.abs(S.catY - ty) < 10) {
       S.fireT = st.gazeInt;
       S.shots.push({ x: CAT_X + 30, y: S.catY - 8, lane: S.lane, dmg: st.gazeDmg });
+      SFX.shot();
     }
   }
   for (const s of S.shots) {
@@ -497,6 +504,7 @@ function update(dt) {
     if (e.x < BED_X + 14) {
       e.dead = true; S.bedHits++;
       addNoise(22, BED_X - 30, e.y);
+      SFX.bed();
       S.tossT = 1.2; S.shake = 10;
       S.fx.push({ type: 'bedhit', x: BED_X - 10, y: e.y, t: 0, life: 0.6 });
       showHint('h_bed', 3);
@@ -505,8 +513,11 @@ function update(dt) {
   // тигр храпит
   if (st.lazy) {
     S.snoreT -= dt;
-    if (S.snoreT <= 0) { S.snoreT = 6 + Math.random() * 3; addNoise(7, CAT_X, FT + 60); addText(CAT_X + 30, FT + 30, t('snore'), '#ffd59a', 22); }
+    if (S.snoreT <= 0) { S.snoreT = 6 + Math.random() * 3; addNoise(7, CAT_X, FT + 60); addText(CAT_X + 30, FT + 30, t('snore'), '#ffd59a', 22); SFX.snore(); }
   }
+  // сердце при высоком пробуждении, скрип Скрипунов
+  if (S.wake > 70) { S.hbT = (S.hbT || 0) - dt; if (S.hbT <= 0) { const k = (S.wake - 70) / 30; SFX.heart(k); S.hbT = 1.0 - 0.45 * k; } } else S.hbT = 0;
+  if (!st.lazy && S.enemies.some(e => e.type === 'creaker' && e.x < W - 10)) { S.crT = (S.crT ?? 1) - dt; if (S.crT <= 0) { SFX.creaker(); S.crT = 1.4 + Math.random() * 1.6; } }
   // сон хозяйки
   S.quietT += dt;
   if (S.quietT > 1.5) S.wake -= st.decay * dt;
@@ -938,6 +949,7 @@ function showTitle() {
       <b>${t('k_growl')}</b><span>${t('k_growl_d')}</span>
       <b>${t('k_sense')}</b><span>${t('k_sense_d')}</span>
       <b>P / Esc</b><span>${t('k_pause_d')}</span>
+      <b>M / N</b><span>${t('k_sound_d')}</span>
     </div>
     <div class="row">
       ${cont ? `<button class="primary" id="b-cont">${t('b_continue', P.night)}</button><button id="b-shop">${t('b_shop')}</button><button id="b-new">${t('b_new')}</button>` : `<button class="primary" id="b-start">${t('b_start1')}</button>`}
@@ -957,6 +969,7 @@ function startNight() {
 
 function endNight(win) {
   screen = 'result';
+  if (win) SFX.win(); else SFX.lose();
   const earned = S.earned;
   let bonus = 0, quiet = 0, gain;
   if (win) {
@@ -1027,6 +1040,134 @@ function togglePause() {
   } else if (screen === 'pause') { screen = 'night'; hideOverlay(); last = performance.now(); }
 }
 
+
+// ---------- Звук (Web Audio, всё синтезируется, без файлов) ----------
+const SND_KEY = 'guardiancat.sound';
+const AUD = (() => { const d = { sfx: true, music: true }; try { Object.assign(d, JSON.parse(localStorage.getItem(SND_KEY)) || {}); } catch (e) {} return Object.assign(d, { ctx: null }); })();
+let noiseBuf = null;
+function audioInit() {
+  if (AUD.ctx) { if (AUD.ctx.state === 'suspended') AUD.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  try { AUD.ctx = new AC(); } catch (e) { return; }
+  const a = AUD.ctx;
+  AUD.master = a.createGain(); AUD.master.gain.value = 0.85;
+  const comp = a.createDynamicsCompressor(); AUD.master.connect(comp); comp.connect(a.destination);
+  AUD.sfxBus = a.createGain(); AUD.sfxBus.connect(AUD.master);
+  AUD.musBus = a.createGain(); AUD.musBus.gain.value = 0; AUD.musBus.connect(AUD.master);
+  noiseBuf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  musicLoopStart = a.currentTime + 0.3;
+  applySound();
+  setInterval(musicTick, 100);
+}
+function applySound() {
+  try { localStorage.setItem(SND_KEY, JSON.stringify({ sfx: AUD.sfx, music: AUD.music })); } catch (e) {}
+  if (AUD.ctx) AUD.sfxBus.gain.setTargetAtTime(AUD.sfx ? 1 : 0, AUD.ctx.currentTime, 0.02);
+  const bs = document.getElementById('snd-sfx'), bm = document.getElementById('snd-mus');
+  if (bs) { bs.textContent = t(AUD.sfx ? 'snd_on' : 'snd_off'); bs.classList.toggle('on', AUD.sfx); bs.setAttribute('aria-pressed', AUD.sfx); }
+  if (bm) { bm.textContent = t(AUD.music ? 'mus_on' : 'mus_off'); bm.classList.toggle('on', AUD.music); bm.setAttribute('aria-pressed', AUD.music); }
+}
+function toggleSfx() { audioInit(); AUD.sfx = !AUD.sfx; applySound(); }
+function toggleMusic() { audioInit(); AUD.music = !AUD.music; applySound(); }
+
+function aenv(g, t0, att, peak, dec) { g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + att); g.gain.exponentialRampToValueAtTime(0.0001, t0 + att + dec); }
+function tone(type, f0, f1, dur, peak, o = {}) {
+  const a = AUD.ctx, t0 = a.currentTime + (o.when || 0), att = o.attack || 0.005;
+  const osc = a.createOscillator(); osc.type = type;
+  osc.frequency.setValueAtTime(f0, t0); if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + att + dur);
+  const g = a.createGain(); aenv(g, t0, att, peak, dur);
+  let node = osc;
+  if (o.lp) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; node.connect(f); node = f; }
+  node.connect(g); g.connect(o.bus || AUD.sfxBus);
+  osc.start(t0); osc.stop(t0 + att + dur + 0.05);
+}
+function hiss(dur, peak, type, freq, o = {}) {
+  const a = AUD.ctx, t0 = a.currentTime + (o.when || 0), att = o.attack || 0.005;
+  const src = a.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = o.q || 1;
+  const g = a.createGain(); aenv(g, t0, att, peak, dur);
+  src.connect(f); f.connect(g); g.connect(AUD.sfxBus);
+  src.start(t0, Math.random() * 1.5); src.stop(t0 + att + dur + 0.05);
+}
+const sOk = () => AUD.ctx && AUD.sfx && AUD.ctx.state === 'running';
+let lastPop = 0;
+const SFX = {
+  paw(v, surf) {
+    if (!sOk()) return;
+    const k = Math.min(1, v / 12.6);
+    tone('sine', 170, 42, 0.26, 0.18 + 0.55 * k);
+    hiss(0.05, 0.05 + 0.3 * k, 'lowpass', surf === 'carpet' || surf === 'sand' ? 450 : 2200);
+    if (surf === 'sand') hiss(0.14, 0.06, 'highpass', 3500, { when: 0.01 });
+    if (surf === 'creak') { tone('sawtooth', 360, 240, 0.32, 0.09, { lp: 1400, attack: 0.03, when: 0.04 }); tone('sawtooth', 300, 420, 0.2, 0.05, { lp: 1200, attack: 0.02, when: 0.2 }); }
+  },
+  shot() { if (sOk()) tone('triangle', 760, 1500, 0.07, 0.035); },
+  pop() { if (!sOk() || AUD.ctx.currentTime - lastPop < 0.05) return; lastPop = AUD.ctx.currentTime; tone('sine', 520, 1000, 0.08, 0.08); tone('sine', 1300, 1300, 0.05, 0.02, { when: 0.03 }); },
+  growl() {
+    if (!sOk()) return;
+    const a = AUD.ctx, t0 = a.currentTime;
+    const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(74, t0); o.frequency.linearRampToValueAtTime(56, t0 + 1.0);
+    const lfo = a.createOscillator(); lfo.frequency.value = 24; const lg = a.createGain(); lg.gain.value = 0.45;
+    const am = a.createGain(); am.gain.value = 0.55; lfo.connect(lg); lg.connect(am.gain);
+    const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 650;
+    const g = a.createGain(); aenv(g, t0, 0.06, 0.7, 1.0);
+    o.connect(am); am.connect(f); f.connect(g); g.connect(AUD.sfxBus);
+    o.start(t0); lfo.start(t0); o.stop(t0 + 1.2); lfo.stop(t0 + 1.2);
+    hiss(0.9, 0.3, 'lowpass', 420, { attack: 0.05 });
+  },
+  sense() { if (!sOk()) return; [1047, 1319, 1568, 2093].forEach((f, i) => { tone('sine', f, f, 0.7, 0.06, { when: i * 0.06 }); tone('sine', f * 2.01, f * 2.01, 0.3, 0.015, { when: i * 0.06 }); }); },
+  bed() { if (!sOk()) return; tone('sine', 95, 48, 0.4, 0.55); tone('sawtooth', 190, 140, 0.45, 0.06, { lp: 900, attack: 0.04, when: 0.05 }); tone('triangle', 230, 175, 0.5, 0.07, { lp: 800, attack: 0.1, when: 0.15 }); },
+  heart(k) { if (!sOk()) return; tone('sine', 62, 40, 0.14, 0.25 + 0.3 * k); tone('sine', 56, 38, 0.12, 0.18 + 0.22 * k, { when: 0.17 }); },
+  wave() { if (!sOk()) return; tone('sawtooth', 55, 50, 1.6, 0.14, { lp: 320, attack: 0.6 }); tone('sawtooth', 58.5, 53, 1.6, 0.11, { lp: 320, attack: 0.6 }); },
+  creaker() { if (!sOk()) return; tone('sawtooth', 280 + Math.random() * 80, 420, 0.35, 0.06, { lp: 1300, attack: 0.05 }); },
+  snore() { if (!sOk()) return; hiss(0.9, 0.55, 'bandpass', 240, { attack: 0.45, q: 2 }); tone('sawtooth', 70, 60, 0.9, 0.1, { lp: 300, attack: 0.45 }); },
+  win() { if (!sOk()) return; [72, 76, 79, 84, 88].forEach((m, i) => mbox(m, AUD.ctx.currentTime + 0.05 + i * 0.13, 0.12, AUD.sfxBus)); },
+  lose() { if (!sOk()) return; [67, 63, 60, 55].forEach((m, i) => tone('triangle', midiF(m) * 0.99, midiF(m) * 0.97, 0.6, 0.09, { when: i * 0.22, lp: 1500 })); },
+  click() { if (sOk()) tone('sine', 1250, 900, 0.04, 0.04); },
+};
+const midiF = m => 440 * Math.pow(2, (m - 69) / 12);
+function mbox(m, t0, vel, bus) {
+  const a = AUD.ctx, f = midiF(m);
+  for (const [mul, v, dec] of [[1, vel, 0.9], [2, vel * 0.35, 0.3], [3.01, vel * 0.12, 0.12]]) {
+    const o = a.createOscillator(); o.type = 'sine'; o.frequency.value = f * mul;
+    const g = a.createGain(); aenv(g, t0, 0.004, v, dec);
+    o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + dec + 0.05);
+  }
+}
+// Колыбельная: 8 тактов на 3/4 и такт тишины, по кругу.
+const SONG = (() => {
+  const mel = [[[76, 1], [79, 1], [76, 1]], [[74, 2], [72, 1]], [[74, 1], [76, 1], [79, 1]], [[76, 3]],
+    [[81, 1], [79, 1], [76, 1]], [[74, 2], [76, 1]], [[72, 1], [74, 1], [71, 1]], [[72, 3]]];
+  const ch = { C: [48, [60, 64, 67]], G: [43, [59, 62, 67]], Am: [45, [57, 60, 64]], F: [41, [57, 60, 65]] };
+  const prog = ['C', 'G', 'G', 'C', 'Am', 'G', 'F', 'C'];
+  const ev = [];
+  mel.forEach((bar, i) => {
+    const b0 = i * 3; let b = 0;
+    bar.forEach(([m, d]) => { ev.push({ b: b0 + b, m, v: 0.16 }); b += d; });
+    const [bass, triad] = ch[prog[i]];
+    ev.push({ b: b0, m: bass + 12, v: 0.07 });
+    for (const k of [1, 2]) triad.forEach(n => ev.push({ b: b0 + k, m: n, v: 0.025 }));
+  });
+  ev.sort((x, y) => x.b - y.b);
+  return { ev, beats: 27, beat: 60 / 76 };
+})();
+let musicLoopStart = 0, musicIdx = 0;
+function musicTick() {
+  const a = AUD.ctx; if (!a || a.state !== 'running') return;
+  const now = a.currentTime;
+  const lvl = !AUD.music ? 0 : screen === 'pause' ? 0.35 : (screen === 'night' && S && S.wake > 70) ? 0.4 : 1;
+  AUD.musBus.gain.setTargetAtTime(lvl, now, 0.4);
+  if (!AUD.music) { musicLoopStart = now + 0.3; musicIdx = 0; return; }
+  for (;;) {
+    const e = SONG.ev[musicIdx], tt = musicLoopStart + e.b * SONG.beat;
+    if (tt > now + 0.35) break;
+    if (tt >= now - 0.05) mbox(e.m, tt, e.v, AUD.musBus);
+    musicIdx++;
+    if (musicIdx >= SONG.ev.length) { musicIdx = 0; musicLoopStart += SONG.beats * SONG.beat; if (musicLoopStart < now) musicLoopStart = now + 0.2; }
+  }
+}
+window.addEventListener('pointerdown', audioInit, true);
+window.addEventListener('keydown', audioInit, true);
+
 // ---------- Ввод ----------
 function toLocal(ev) { const r = cv.getBoundingClientRect(); return { x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height }; }
 const inRect = (p, b) => b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
@@ -1051,6 +1192,8 @@ cv.addEventListener('pointerleave', () => { if (S) S.mouse.in = false; });
 window.addEventListener('keydown', ev => {
   const k = ev.key.toLowerCase();
   if (k === 'p' || k === 'escape' || k === 'з') { togglePause(); return; }
+  if (k === 'm' || k === 'ь') { toggleSfx(); return; }
+  if (k === 'n' || k === 'т') { toggleMusic(); return; }
   if (screen !== 'night') return;
   if (k === 'w' || k === 'arrowup' || k === 'ц') { moveLane(-1); ev.preventDefault(); }
   else if (k === 's' || k === 'arrowdown' || k === 'ы') { moveLane(1); ev.preventDefault(); }
@@ -1074,6 +1217,7 @@ function applyLang() {
   document.title = t('title');
   document.getElementById('foot-text').textContent = t('foot');
   cv.setAttribute('aria-label', LANG === 'ru' ? 'Игровое поле: спальня из пяти линий' : 'Game field: a bedroom with five lanes');
+  applySound();
   ['ru', 'en'].forEach(l => { const b = document.getElementById('lang-' + l); b.classList.toggle('on', l === LANG); b.setAttribute('aria-pressed', l === LANG); });
 }
 function setLang(l) {
@@ -1086,6 +1230,9 @@ function setLang(l) {
   else if (screen === 'pause') showPause();
 }
 document.getElementById('lang-ru').onclick = () => setLang('ru');
+document.getElementById('snd-sfx').onclick = toggleSfx;
+document.getElementById('snd-mus').onclick = toggleMusic;
+overlay.addEventListener('click', e => { if (e.target.closest('button')) SFX.click(); });
 document.getElementById('lang-en').onclick = () => setLang('en');
 applyLang();
 S = makeNight(P.night);
