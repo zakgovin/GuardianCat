@@ -9,3 +9,6 @@ Lane defense про кота, который ночью защищает сон 
 
 Трейлер (вертикальный 1080×1920, ~34 с): [media/trailer-ru.mp4](media/trailer-ru.mp4), [media/trailer-en.mp4](media/trailer-en.mp4).
 Пересобрать: `./tools/trailer/make.sh` (нужны node + playwright, python3 + numpy, ffmpeg).
+
+Вступительный мультфильм (1080×1080, ~30 с): [media/intro-ru.mp4](media/intro-ru.mp4), [media/intro-en.mp4](media/intro-en.mp4).
+Пересобрать: `./tools/intro/make.sh`.
