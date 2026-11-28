@@ -983,6 +983,7 @@ function endNight(win) {
   }
   save();
   lastResult = { win, n: S.n, kills: S.kills, bedHits: S.bedHits, maxWake: S.maxWake, earned, bonus, quiet, gain };
+  S.earned = 0; // пыль ночи уже зачислена в P.dust — не показывать её в счётчике дважды
   showResult();
 }
 let lastResult = null;
